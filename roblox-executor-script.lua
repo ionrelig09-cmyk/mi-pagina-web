@@ -1,5 +1,5 @@
 --===========================================================
--- CHRISTIAN 67 | panel personal para Ema
+-- CHRISTIAN 67 | panel personal para Ema  (version movil)
 -- LocalScript: StarterPlayer > StarterPlayerScripts
 --===========================================================
 
@@ -18,7 +18,7 @@ local mouse
 pcall(function() mouse = LP:GetMouse() end)
 
 local NOMBRE_GUI = "Christian67"
-local VERSION = 5
+local VERSION = 6
 
 local NOCHE      = Color3.fromRGB(12, 12, 14)
 local SUPERFICIE = Color3.fromRGB(22, 22, 26)
@@ -35,9 +35,7 @@ local PRESETS = {
 	Color3.fromRGB(255, 200, 110),
 }
 
-local objetosAcento = {}
-local filasToggle = {}
-
+local objetosAcento, filasToggle = {}, {}
 local httprequest = (syn and syn.request) or (http and http.request) or http_request or (fluxus and fluxus.request) or request
 
 local ScriptWhitelist, ForceWhitelist = {}, {}
@@ -149,8 +147,7 @@ local function TeleportTO(x, y, z, player, metodo)
 end
 
 local function PredictionTP(player, metodo)
-	local root = GetRoot(player)
-	local mio = GetRoot(LP)
+	local root, mio = GetRoot(player), GetRoot(LP)
 	if not root or not mio then return end
 	local pos, vel, ping = root.Position, root.Velocity, GetPing()
 	local destino = CFrame.new(pos.X + vel.X * ping * 3.5, pos.Y + vel.Y * ping * 2, pos.Z + vel.Z * ping * 3.5)
@@ -236,7 +233,7 @@ local function StopAnim()
 	end)
 end
 
---======================== CONTENEDOR A PRUEBA DE FALLOS ========================
+--======================== CONTENEDOR SEGURO ========================
 local function contenedorSeguro()
 	local candidatos = {}
 	if gethui then table.insert(candidatos, gethui) end
@@ -271,11 +268,9 @@ if not gui then
 	return
 end
 
---======================== VENTANA ========================
-local ANCHO, ALTO = 580, 420
-
+--======================== VENTANA (medidas relativas) ========================
 local panel = crear("Frame", {
-	Size = UDim2.new(0, ANCHO, 0, ALTO),
+	Size = UDim2.new(0.95, 0, 0.8, 0),
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0.5, 0),
 	BackgroundColor3 = NOCHE,
@@ -285,9 +280,13 @@ local panel = crear("Frame", {
 }, gui)
 redondear(panel, 14)
 borde(panel, 1.5, TARJETA2)
+crear("UISizeConstraint", {MaxSize = Vector2.new(640, 480), MinSize = Vector2.new(280, 330)}, panel)
+
+local ALTO_HEADER = 78
+local ALTO_TABS = 34
 
 local header = crear("Frame", {
-	Size = UDim2.new(1, 0, 0, 64),
+	Size = UDim2.new(1, 0, 0, ALTO_HEADER),
 	BackgroundColor3 = SUPERFICIE,
 	BorderSizePixel = 0,
 	Active = true,
@@ -295,34 +294,42 @@ local header = crear("Frame", {
 redondear(header, 14)
 
 local linea = crear("Frame", {
-	Size = UDim2.new(1, -28, 0, 2),
-	Position = UDim2.new(0, 14, 0, 62),
+	Size = UDim2.new(1, -24, 0, 2),
+	Position = UDim2.new(0, 12, 0, ALTO_HEADER - 2),
 	BackgroundColor3 = ACENTO,
 	BorderSizePixel = 0,
 }, header)
 redondear(linea, 2)
 acento(linea, "BackgroundColor3")
 
-texto("CHRISTIAN 67", {
-	Position = UDim2.new(0, 16, 0, 10),
-	Size = UDim2.new(0, 220, 0, 20),
+texto("⋮⋮", {
+	Position = UDim2.new(0, 10, 0, 8),
+	Size = UDim2.new(0, 26, 0, 20),
 	Font = Enum.Font.GothamBold,
-	TextSize = 17,
+	TextSize = 13,
+	TextColor3 = TEXTO2,
 }, header)
 
-texto("panel personal de Ema  ·  v" .. VERSION, {
-	Position = UDim2.new(0, 16, 0, 31),
-	Size = UDim2.new(0, 260, 0, 16),
-	TextSize = 12,
+texto("CHRISTIAN 67", {
+	Position = UDim2.new(0, 38, 0, 7),
+	Size = UDim2.new(0.55, 0, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+}, header)
+
+texto("para Ema  ·  v" .. VERSION, {
+	Position = UDim2.new(0, 38, 0, 27),
+	Size = UDim2.new(0.55, 0, 0, 14),
+	TextSize = 11,
 	TextColor3 = TEXTO2,
 }, header)
 
 local buscar = crear("TextBox", {
-	Size = UDim2.new(0, 170, 0, 28),
-	Position = UDim2.new(1, -300, 0, 18),
+	Size = UDim2.new(0.6, 0, 0, 22),
+	Position = UDim2.new(0.03, 0, 0, 48),
 	BackgroundColor3 = TARJETA,
 	BorderSizePixel = 0,
-	PlaceholderText = "buscar función...",
+	PlaceholderText = "buscar...",
 	PlaceholderColor3 = TEXTO2,
 	Text = "",
 	TextColor3 = TEXTO,
@@ -334,13 +341,13 @@ borde(buscar, 1)
 
 for i, c in ipairs(PRESETS) do
 	local p = crear("TextButton", {
-		Size = UDim2.new(0, 16, 0, 16),
-		Position = UDim2.new(1, -110 + (i - 1) * 22, 0, 24),
+		Size = UDim2.new(0, 18, 0, 18),
+		Position = UDim2.new(0.66, (i - 1) * 21, 0, 50),
 		BackgroundColor3 = c,
 		Text = "",
 		BorderSizePixel = 0,
 	}, header)
-	redondear(p, 8)
+	redondear(p, 9)
 	p.Activated:Connect(function()
 		ACENTO = c
 		for _, d in pairs(objetosAcento) do pcall(function() d[1][d[2]] = c end) end
@@ -350,26 +357,30 @@ end
 
 local function botonHeader(txt, x)
 	local b = crear("TextButton", {
-		Size = UDim2.new(0, 22, 0, 22),
-		Position = UDim2.new(1, x, 0, 21),
+		Size = UDim2.new(0, 26, 0, 26),
+		Position = UDim2.new(1, x, 0, 8),
 		BackgroundColor3 = TARJETA,
 		Text = txt,
 		TextColor3 = TEXTO2,
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 15,
 		BorderSizePixel = 0,
 	}, header)
-	redondear(b, 11)
+	redondear(b, 13)
 	return b
 end
-local cerrar = botonHeader("×", -48)
-local mini   = botonHeader("–", -76)
+local cerrar = botonHeader("×", -32)
+local mini   = botonHeader("–", -62)
 
 --======================== PESTAÑAS ========================
-local barraTabs = crear("Frame", {
-	Size = UDim2.new(1, -24, 0, 28),
-	Position = UDim2.new(0, 12, 0, 74),
+local barraTabs = crear("ScrollingFrame", {
+	Size = UDim2.new(1, -20, 0, ALTO_TABS),
+	Position = UDim2.new(0, 10, 0, ALTO_HEADER + 6),
 	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	ScrollBarThickness = 0,
+	ScrollingDirection = Enum.ScrollingDirection.X,
 }, panel)
 
 local secciones = {}
@@ -386,8 +397,8 @@ end
 
 local function nuevaSeccion(clave, etiqueta, x, descripcion)
 	local chip = crear("TextButton", {
-		Size = UDim2.new(0, 70, 0, 26),
-		Position = UDim2.new(0, x, 0, 0),
+		Size = UDim2.new(0, 74, 0, 28),
+		Position = UDim2.new(0, x, 0, 2),
 		BackgroundColor3 = TARJETA,
 		Text = etiqueta,
 		TextColor3 = TEXTO2,
@@ -396,11 +407,11 @@ local function nuevaSeccion(clave, etiqueta, x, descripcion)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 	}, barraTabs)
-	redondear(chip, 13)
+	redondear(chip, 14)
 
 	local cont = crear("ScrollingFrame", {
-		Size = UDim2.new(1, -24, 1, -156),
-		Position = UDim2.new(0, 12, 0, 110),
+		Size = UDim2.new(1, -20, 1, -(ALTO_HEADER + ALTO_TABS + 18)),
+		Position = UDim2.new(0, 10, 0, ALTO_HEADER + ALTO_TABS + 10),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -410,11 +421,7 @@ local function nuevaSeccion(clave, etiqueta, x, descripcion)
 	}, panel)
 
 	if descripcion then
-		texto(descripcion, {
-			Size = UDim2.new(1, 0, 0, 16),
-			TextSize = 11,
-			TextColor3 = TEXTO2,
-		}, cont)
+		texto(descripcion, {Size = UDim2.new(1, 0, 0, 16), TextSize = 11, TextColor3 = TEXTO2}, cont)
 	end
 
 	secciones[clave] = {chip = chip, frame = cont}
@@ -423,30 +430,29 @@ local function nuevaSeccion(clave, etiqueta, x, descripcion)
 end
 
 local secInicio = nuevaSeccion("Inicio", "Inicio", 0, nil)
-local secJuego  = nuevaSeccion("Juego", "Juego", 78, "cannons, minas, fling y teletransportes")
-local secPers   = nuevaSeccion("Personaje", "Pers.", 156, "movimiento, vuelo y checkpoints")
-local secTarget = nuevaSeccion("Target", "Target", 234, "elige a alguien y hazle de todo")
-local secAnim   = nuevaSeccion("Animaciones", "Anim", 312, "paquetes de animación del catálogo")
-local secMisc   = nuevaSeccion("Misc", "Misc", 390, "utilidades, shaders y servidores")
-local secInfo   = nuevaSeccion("Info", "Info", 468, nil)
+local secJuego  = nuevaSeccion("Juego", "Juego", 80, "cannons, minas, fling y teletransportes")
+local secPers   = nuevaSeccion("Personaje", "Pers.", 160, "movimiento, vuelo y checkpoints")
+local secTarget = nuevaSeccion("Target", "Target", 240, "elige a alguien y hazle de todo")
+local secAnim   = nuevaSeccion("Animaciones", "Anim", 320, "paquetes de animación")
+local secMisc   = nuevaSeccion("Misc", "Misc", 400, "utilidades y servidores")
+local secInfo   = nuevaSeccion("Info", "Info", 480, nil)
 
---======================== HELPERS DE FILA ========================
-local COL1, COL2 = 0, 280
-local ANCHO_FILA = 264
+--======================== HELPERS ========================
+local ESC_1, ESC_2, ANCHO_FILA = 0.02, 0.51, 0.47
 
 local function rejilla(padre, canvas, desde)
 	local filas = {1, 1}
 	padre.CanvasSize = UDim2.new(0, 0, 0, canvas + (desde or 0))
 	return function(col)
-		local y = (desde or 0) + (filas[col] - 1) * 46
+		local y = (desde or 0) + (filas[col] - 1) * 48
 		filas[col] = filas[col] + 1
-		return UDim2.new(0, (col == 1) and COL1 or COL2, 0, y)
+		return UDim2.new((col == 1) and ESC_1 or ESC_2, 0, 0, y)
 	end
 end
 
 local function baseFila(nombre, pos, padre)
 	local fila = crear("TextButton", {
-		Size = UDim2.new(0, ANCHO_FILA, 0, 40),
+		Size = UDim2.new(ANCHO_FILA, 0, 0, 42),
 		Position = pos,
 		BackgroundColor3 = TARJETA,
 		Text = "",
@@ -458,10 +464,11 @@ local function baseFila(nombre, pos, padre)
 	fila.Nombre = nombre
 
 	texto(nombre, {
-		Position = UDim2.new(0, 12, 0, 0),
-		Size = UDim2.new(1, -60, 1, 0),
+		Position = UDim2.new(0, 10, 0, 0),
+		Size = UDim2.new(1, -58, 1, 0),
 		TextSize = 13,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		TextWrapped = true,
 	}, fila)
 
 	fila.MouseEnter:Connect(function() animar(st, 0.15, {Color = TEXTO2}) end)
@@ -474,9 +481,9 @@ local function filaToggle(nombre, pos, padre, callback)
 	fila.Activo = false
 
 	local track = crear("Frame", {
-		Size = UDim2.new(0, 36, 0, 20),
+		Size = UDim2.new(0, 34, 0, 20),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -10, 0.5, 0),
+		Position = UDim2.new(1, -8, 0.5, 0),
 		BackgroundColor3 = TARJETA2,
 		BorderSizePixel = 0,
 	}, fila)
@@ -514,7 +521,7 @@ local function filaAccion(nombre, pos, padre, callback)
 	local fila = baseFila(nombre, pos, padre)
 	texto("›", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = UDim2.new(1, -10, 0.5, 0),
 		Size = UDim2.new(0, 14, 0, 20),
 		Font = Enum.Font.GothamBold,
 		TextSize = 16,
@@ -530,7 +537,7 @@ end
 
 local function chip(nombre, pos, padre, callback)
 	local c = crear("TextButton", {
-		Size = UDim2.new(0, 172, 0, 30),
+		Size = UDim2.new(0.31, 0, 0, 32),
 		Position = pos,
 		BackgroundColor3 = TARJETA,
 		Text = nombre,
@@ -539,12 +546,11 @@ local function chip(nombre, pos, padre, callback)
 		TextSize = 12,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
+		TextWrapped = true,
 	}, padre)
 	redondear(c, 8)
 	borde(c, 1, TARJETA2)
 	c.Nombre = nombre
-	c.MouseEnter:Connect(function() animar(c, 0.15, {BackgroundColor3 = TARJETA2}) end)
-	c.MouseLeave:Connect(function() animar(c, 0.15, {BackgroundColor3 = TARJETA}) end)
 	c.Activated:Connect(function()
 		local ok, err = pcall(callback)
 		if not ok then warn("[Christian67] " .. tostring(err)) end
@@ -554,7 +560,7 @@ end
 
 local function campo(placeholder, pos, padre, ancho)
 	local t = crear("TextBox", {
-		Size = UDim2.new(0, ancho or ANCHO_FILA, 0, 34),
+		Size = UDim2.new(ancho or ANCHO_FILA, 0, 0, 36),
 		Position = pos,
 		BackgroundColor3 = SUPERFICIE,
 		BorderSizePixel = 0,
@@ -572,15 +578,14 @@ end
 
 --======================== INICIO ========================
 texto("Hola, @" .. LP.Name, {
-	Position = UDim2.new(0, 2, 0, 2),
-	Size = UDim2.new(1, -4, 0, 30),
+	Size = UDim2.new(1, 0, 0, 28),
 	Font = Enum.Font.GothamBold,
-	TextSize = 22,
+	TextSize = 20,
 }, secInicio)
 
-texto("Pestañas arriba, interruptores a la derecha, buscador en la cabecera y botón flotante para abrirlo cuando quieras.", {
-	Position = UDim2.new(0, 2, 0, 42),
-	Size = UDim2.new(1, -4, 0, 60),
+texto("Toca las pestañas para cambiar de sección. Arrastra el panel desde la cabecera para moverlo. El botón de la derecha lo abre y lo cierra.", {
+	Position = UDim2.new(0, 0, 0, 34),
+	Size = UDim2.new(1, 0, 0, 70),
 	TextSize = 13,
 	TextColor3 = TEXTO2,
 	TextWrapped = true,
@@ -588,8 +593,8 @@ texto("Pestañas arriba, interruptores a la derecha, buscador en la cabecera y b
 }, secInicio)
 
 local estadoBar = crear("Frame", {
-	Size = UDim2.new(1, -4, 0, 40),
-	Position = UDim2.new(0, 2, 0, 112),
+	Size = UDim2.new(1, 0, 0, 40),
+	Position = UDim2.new(0, 0, 0, 112),
 	BackgroundColor3 = TARJETA,
 	BorderSizePixel = 0,
 }, secInicio)
@@ -612,17 +617,10 @@ task.spawn(function()
 		end)
 	end
 end)
-
-texto("Atajos:  B  abre y cierra  ·  arrastra desde la cabecera para mover", {
-	Position = UDim2.new(0, 2, 0, 162),
-	Size = UDim2.new(1, -4, 0, 20),
-	TextSize = 12,
-	TextColor3 = TEXTO2,
-}, secInicio)
-secInicio.CanvasSize = UDim2.new(0, 0, 0, 200)
+secInicio.CanvasSize = UDim2.new(0, 0, 0, 170)
 
 --======================== JUEGO ========================
-local pJ = rejilla(secJuego, 470, 24)
+local pJ = rejilla(secJuego, 480, 24)
 
 filaToggle("Anti ragdoll", pJ(1), secJuego, function(on)
 	if on then
@@ -680,9 +678,7 @@ end)
 
 local filaPotionFling = filaToggle("Potion fling", pJ(2), secJuego, function(on)
 	if on then
-		if not CheckPotion() then
-			filaPotionFling.aplicar(false); avisar("no tienes poción"); return
-		end
+		if not CheckPotion() then filaPotionFling.aplicar(false); avisar("no tienes poción"); return end
 		if filaPotionDi.Activo then filaPotionDi.aplicar(false) end
 		PotionTool.Parent = LP.Character
 		pcall(function()
@@ -710,9 +706,7 @@ end)
 
 local filaPotionDi = filaToggle("Potion dick", pJ(1), secJuego, function(on)
 	if on then
-		if not CheckPotion() then
-			filaPotionDi.aplicar(false); avisar("no tienes poción"); return
-		end
+		if not CheckPotion() then filaPotionDi.aplicar(false); avisar("no tienes poción"); return end
 		if filaPotionFling.Activo then filaPotionFling.aplicar(false) end
 		PotionTool.Parent = LP.Character
 		PotionTool.GripUp = Vector3.new(1, 0, 0)
@@ -831,7 +825,7 @@ filaAccion("Chat alert", pJ(2), secJuego, function()
 	end
 end)
 
-local cmdBar = campo("escribe un comando de chat...", pJ(1), secJuego, ANCHO_FILA)
+local cmdBar = campo("comando de chat...", pJ(1), secJuego)
 cmdBar.FocusLost:Connect(function()
 	if cmdBar.Text ~= "" then
 		Players:Chat(cmdBar.Text)
@@ -840,7 +834,7 @@ cmdBar.FocusLost:Connect(function()
 	end
 end)
 
-local pTP = rejilla(secJuego, 700, 400)
+local pTP = rejilla(secJuego, 740, 420)
 local tps = {
 	{"Cannon 1", -61, 34, -228}, {"Cannon 2", 50, 34, -228}, {"Cannon 3", -6, 35, -106},
 	{"Minefield", -65, 23, -151}, {"Balloon", -118, 23, -126}, {"Stairs", -6, 203, -496},
@@ -855,10 +849,10 @@ for _, tp in ipairs(tps) do
 		TeleportTO(tp[2], tp[3], tp[4], "pos", "safe")
 	end)
 end
-secJuego.CanvasSize = UDim2.new(0, 0, 0, 700)
+secJuego.CanvasSize = UDim2.new(0, 0, 0, 740)
 
 --======================== PERSONAJE ========================
-local pP = rejilla(secPers, 300, 24)
+local pP = rejilla(secPers, 340, 24)
 
 filaAccion("Aplicar walk speed", pP(1), secPers, function()
 	local s = tonumber((secPers.WS.Text:gsub("%D", ""))) or 16
@@ -907,7 +901,7 @@ local kd, ku
 local pad = crear("Frame", {
 	Size = UDim2.new(0, 96, 0, 96),
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -14),
+	Position = UDim2.new(0.5, 0, 1, -12),
 	BackgroundTransparency = 1,
 	Visible = false,
 }, gui)
@@ -945,7 +939,7 @@ local filaFly = filaToggle("Fly", pP(2), secPers, function(on)
 			filaFly.aplicar(false); avisar("tu personaje no tiene UpperTorso"); return
 		end
 		volando = true
-		if UIS.TouchEnabled then pad.Visible = true end
+		pad.Visible = abierto
 		local torso = char.UpperTorso
 		task.spawn(function()
 			local speed = 0
@@ -996,11 +990,11 @@ local filaFly = filaToggle("Fly", pP(2), secPers, function(on)
 		if ku then ku:Disconnect() end
 	end
 end)
-secPers.CanvasSize = UDim2.new(0, 0, 0, 320)
+secPers.CanvasSize = UDim2.new(0, 0, 0, 340)
 
 --======================== TARGET ========================
 local targetImg = crear("ImageLabel", {
-	Size = UDim2.new(0, 96, 0, 96),
+	Size = UDim2.new(0.27, 0, 0, 0),
 	Position = UDim2.new(0, 0, 0, 24),
 	BackgroundColor3 = SUPERFICIE,
 	BorderSizePixel = 0,
@@ -1008,11 +1002,12 @@ local targetImg = crear("ImageLabel", {
 }, secTarget)
 redondear(targetImg, 10)
 borde(targetImg, 1, TARJETA2)
+crear("UIAspectRatioConstraint", {AspectRatio = 1}, targetImg)
 
-local targetNombre = campo("@target...", UDim2.new(0, 110, 0, 24), secTarget, 154)
+local targetNombre = campo("@target...", UDim2.new(0.31, 0, 0, 24), secTarget, 0.4)
 local targetInfo = texto("UserID:\nDisplay:\nJoined:", {
-	Position = UDim2.new(0, 110, 0, 64),
-	Size = UDim2.new(0, 200, 0, 56),
+	Position = UDim2.new(0.31, 0, 0, 64),
+	Size = UDim2.new(0.62, 0, 0, 54),
 	TextSize = 11,
 	TextColor3 = TEXTO2,
 	TextYAlignment = Enum.TextYAlignment.Top,
@@ -1035,8 +1030,8 @@ local function actualizarTarget(p)
 end
 
 local btnElegir = crear("TextButton", {
-	Size = UDim2.new(0, 154, 0, 32),
-	Position = UDim2.new(0, 110, 0, 128),
+	Size = UDim2.new(0.4, 0, 0, 34),
+	Position = UDim2.new(0.31, 0, 0, 122),
 	BackgroundColor3 = TARJETA,
 	Text = "elegir target",
 	TextColor3 = TEXTO,
@@ -1064,7 +1059,7 @@ btnElegir.Activated:Connect(function()
 end)
 targetNombre.FocusLost:Connect(function() actualizarTarget(GetPlayer(targetNombre.Text)) end)
 
-local pT = rejilla(secTarget, 420, 180)
+local pT = rejilla(secTarget, 460, 176)
 
 local filaView = filaToggle("View", pT(1), secTarget, function(on)
 	if not TargetedPlayer then filaView.aplicar(false); return end
@@ -1197,7 +1192,7 @@ end)
 Players.PlayerRemoving:Connect(function(p)
 	if p.Name == TargetedPlayer then actualizarTarget(nil); avisar("el target se fue") end
 end)
-secTarget.CanvasSize = UDim2.new(0, 0, 0, 460)
+secTarget.CanvasSize = UDim2.new(0, 0, 0, 470)
 
 --======================== ANIMACIONES ========================
 local animaciones = {
@@ -1224,11 +1219,11 @@ local animaciones = {
 	{"FE Zombie", {3489171152, 3489171152, 3489174223, 3489173414, 616161997, 616156119, 616157476}},
 }
 
-local yChip, xChip = 24, 0
-for _, datos in ipairs(animaciones) do
-	local pos = UDim2.new(0, xChip, 0, yChip)
-	xChip = xChip + 180
-	if xChip > 360 then xChip = 0; yChip = yChip + 36 end
+local yChip = 24
+for i, datos in ipairs(animaciones) do
+	local colIdx = (i - 1) % 3
+	local filaIdx = math.floor((i - 1) / 3)
+	local pos = UDim2.new(0.02 + colIdx * 0.32, 0, 0, 24 + filaIdx * 38)
 	local ids = datos[2]
 	chip(datos[1], pos, secAnim, function()
 		local a = LP.Character.Animate
@@ -1244,11 +1239,12 @@ for _, datos in ipairs(animaciones) do
 		LP.Character.Humanoid:ChangeState(3)
 		a.Disabled = false
 	end)
+	yChip = 24 + math.floor((i - 1) / 3) * 38
 end
 secAnim.CanvasSize = UDim2.new(0, 0, 0, yChip + 60)
 
 --======================== MISC ========================
-local pM = rejilla(secMisc, 400, 24)
+local pM = rejilla(secMisc, 440, 24)
 
 filaToggle("Anti fling", pM(1), secMisc, function(on)
 	if on then
@@ -1371,26 +1367,26 @@ filaAccion("Server hop", pM(2), secMisc, function()
 	end
 end)
 
-local chatBox = campo("mensaje libre (sin límite de chat)...", pM(1), secMisc, ANCHO_FILA * 2 - 12)
+local chatBox = campo("mensaje libre (sin límite)...", pM(1), secMisc, 0.96)
 chatBox.FocusLost:Connect(function()
 	if chatBox.Text ~= "" then
 		game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(chatBox.Text, "All")
 		chatBox.Text = ""
 	end
 end)
-secMisc.CanvasSize = UDim2.new(0, 0, 0, 400)
+secMisc.CanvasSize = UDim2.new(0, 0, 0, 440)
 
 --======================== INFO ========================
 texto("Christian 67", {
-	Position = UDim2.new(0, 2, 0, 24),
-	Size = UDim2.new(1, -4, 0, 26),
+	Position = UDim2.new(0, 0, 0, 24),
+	Size = UDim2.new(1, 0, 0, 26),
 	Font = Enum.Font.GothamBold,
 	TextSize = 20,
 }, secInfo)
 
-texto("Hecho por Christian, para Ema.\nVersión " .. VERSION .. ".\n\nLógica base tomada de SystemBroken y reescrita: la estructura, los interruptores, el buscador y el acento de color son de este panel.", {
-	Position = UDim2.new(0, 2, 0, 56),
-	Size = UDim2.new(1, -4, 0, 140),
+texto("Hecho por Christian, para Ema.\nVersión " .. VERSION .. ".\n\nLógica base de SystemBroken, reescrita. Diseño, interruptores, buscador y acento de color propios.", {
+	Position = UDim2.new(0, 0, 0, 56),
+	Size = UDim2.new(1, 0, 0, 140),
 	TextSize = 13,
 	TextColor3 = TEXTO2,
 	TextWrapped = true,
@@ -1424,21 +1420,21 @@ buscar:GetPropertyChangedSignal("Text"):Connect(function()
 	end
 end)
 
---======================== ABRIR / CERRAR ========================
+--======================== BOTÓN FLOTANTE / ABRIR-CERRAR ========================
 local botonFlotante = crear("TextButton", {
-	Size = UDim2.new(0, 46, 0, 46),
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -16, 1, -100),
+	Size = UDim2.new(0, 52, 0, 52),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -10, 0.5, 0),
 	BackgroundColor3 = ACENTO,
 	Text = "×",
 	TextColor3 = NOCHE,
 	Font = Enum.Font.GothamBold,
-	TextSize = 22,
+	TextSize = 24,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
-	ZIndex = 10,
+	ZIndex = 20,
 }, gui)
-redondear(botonFlotante, 23)
+redondear(botonFlotante, 26)
 acento(botonFlotante, "BackgroundColor3")
 
 local abierto = true
@@ -1446,7 +1442,7 @@ local function mostrar(v)
 	abierto = v
 	panel.Visible = v
 	botonFlotante.Text = v and "×" or "C"
-	if not v then pad.Visible = false end
+	if not v then pad.Visible = false else pad.Visible = volando end
 end
 
 botonFlotante.Activated:Connect(function() mostrar(not abierto) end)
@@ -1456,7 +1452,7 @@ local minimizado = false
 mini.Activated:Connect(function()
 	minimizado = not minimizado
 	mini.Text = minimizado and "+" or "–"
-	animar(panel, 0.25, {Size = UDim2.new(0, ANCHO, 0, minimizado and 64 or ALTO)})
+	animar(panel, 0.25, {Size = minimizado and UDim2.new(0.95, 0, 0, ALTO_HEADER) or UDim2.new(0.95, 0, 0.8, 0)})
 	barraTabs.Visible = not minimizado
 	for _, s in pairs(secciones) do s.frame.Visible = false end
 	if not minimizado then irA(seccionActual) end
@@ -1467,19 +1463,44 @@ UIS.InputBegan:Connect(function(i, gp)
 	if i.KeyCode == Enum.KeyCode.B then mostrar(not abierto) end
 end)
 
-local arrastrando, inicio, posInicial
+--======================== ARRASTRE CON LÍMITES ========================
+local arrastrando = false
+local inicioTouch, posInicial
+
+local function clampPos(x, y)
+	local vp = workspace.CurrentCamera.ViewportSize
+	local maxX = math.max(vp.X / 2 - 70, 40)
+	local maxY = math.max(vp.Y / 2 - 60, 40)
+	return math.clamp(x, -maxX, maxX), math.clamp(y, -maxY, maxY)
+end
+
 header.InputBegan:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-		arrastrando, inicio, posInicial = true, i.Position, panel.Position
+		arrastrando = true
+		inicioTouch = i.Position
+		posInicial = panel.Position
 		i.Changed:Connect(function()
-			if i.UserInputState == Enum.UserInputState.End then arrastrando = false end
+			if i.UserInputState == Enum.UserInputState.End or i.UserInputState == Enum.UserInputState.Cancel then
+				arrastrando = false
+			end
 		end)
 	end
 end)
+
 UIS.InputChanged:Connect(function(i)
-	if arrastrando and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-		local d = i.Position - inicio
-		panel.Position = UDim2.new(posInicial.X.Scale, posInicial.X.Offset + d.X, posInicial.Y.Scale, posInicial.Y.Offset + d.Y)
+	if not arrastrando then return end
+	if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+		local d = i.Position - inicioTouch
+		local nx = posInicial.X.Offset + d.X
+		local ny = posInicial.Y.Offset + d.Y
+		nx, ny = clampPos(nx, ny)
+		panel.Position = UDim2.new(0.5, nx, 0.5, ny)
+	end
+end)
+
+UIS.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		arrastrando = false
 	end
 end)
 
