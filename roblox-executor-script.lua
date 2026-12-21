@@ -14,12 +14,12 @@ local StarterGui    = game:GetService("StarterGui")
 local TeleportService = game:GetService("TeleportService")
 
 local LP = Players.LocalPlayer
-local mouse = LP:GetMouse()
+local mouse
+pcall(function() mouse = LP:GetMouse() end)
 
 local NOMBRE_GUI = "Christian67"
-local VERSION = 4
+local VERSION = 5
 
--- paleta
 local NOCHE      = Color3.fromRGB(12, 12, 14)
 local SUPERFICIE = Color3.fromRGB(22, 22, 26)
 local TARJETA    = Color3.fromRGB(31, 31, 37)
@@ -40,14 +40,10 @@ local filasToggle = {}
 
 local httprequest = (syn and syn.request) or (http and http.request) or http_request or (fluxus and fluxus.request) or request
 
-local ScriptWhitelist = {}
-local ForceWhitelist  = {}
-local TargetedPlayer  = nil
-local FlySpeed        = 50
-local PotionTool      = nil
-local SavedCheckpoint = nil
-local MinesFolder     = nil
-local CannonsFolders  = {}
+local ScriptWhitelist, ForceWhitelist = {}, {}
+local TargetedPlayer, PotionTool, SavedCheckpoint, MinesFolder = nil, nil, nil, nil
+local FlySpeed = 50
+local CannonsFolders = {}
 local FreeEmotesEnabled = false
 
 pcall(function()
@@ -65,7 +61,7 @@ end
 local function crear(clase, props, padre)
 	local o = Instance.new(clase)
 	for k, v in pairs(props) do o[k] = v end
-	o.Parent = padre
+	if padre then o.Parent = padre end
 	return o
 end
 
@@ -74,8 +70,7 @@ local function redondear(o, r)
 end
 
 local function borde(o, grosor, color)
-	local s = crear("UIStroke", {Color = color or TARJETA2, Thickness = grosor, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
-	return s
+	return crear("UIStroke", {Color = color or TARJETA2, Thickness = grosor, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
 end
 
 local function acento(o, prop)
@@ -108,7 +103,10 @@ end
 
 --======================== LÓGICA ========================
 local function GetPing()
-	return (Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) / 1000
+	local ok, v = pcall(function()
+		return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000
+	end)
+	return (ok and tonumber(v)) or 0.05
 end
 
 local function GetPlayer(d)
@@ -119,7 +117,7 @@ local function GetPlayer(d)
 end
 
 local function GetRoot(p)
-	local c = p.Character
+	local c = p and p.Character
 	if c and c:FindFirstChild("HumanoidRootPart") then return c.HumanoidRootPart end
 end
 
@@ -133,26 +131,32 @@ local function TeleportTO(x, y, z, player, metodo)
 					task.wait()
 					root.Velocity = Vector3.zero
 					if player == "pos" then root.CFrame = CFrame.new(x, y, z)
-					else root.CFrame = CFrame.new(GetRoot(player).Position) + Vector3.new(0, 2, 0) end
+					else
+						local otro = GetRoot(player)
+						if otro then root.CFrame = CFrame.new(otro.Position) + Vector3.new(0, 2, 0) end
+					end
 				end
 			end)
 		else
 			root.Velocity = Vector3.zero
 			if player == "pos" then root.CFrame = CFrame.new(x, y, z)
-			else root.CFrame = CFrame.new(GetRoot(player).Position) + Vector3.new(0, 2, 0) end
+			else
+				local otro = GetRoot(player)
+				if otro then root.CFrame = CFrame.new(otro.Position) + Vector3.new(0, 2, 0) end
+			end
 		end
 	end)
 end
 
 local function PredictionTP(player, metodo)
 	local root = GetRoot(player)
-	local mío = GetRoot(LP)
-	if not root or not mío then return end
+	local mio = GetRoot(LP)
+	if not root or not mio then return end
 	local pos, vel, ping = root.Position, root.Velocity, GetPing()
 	local destino = CFrame.new(pos.X + vel.X * ping * 3.5, pos.Y + vel.Y * ping * 2, pos.Z + vel.Z * ping * 3.5)
-	mío.CFrame = destino
+	mio.CFrame = destino
 	if metodo == "safe" then
-		task.wait(); mío.CFrame = CFrame.new(pos); task.wait(); mío.CFrame = destino
+		task.wait(); mio.CFrame = CFrame.new(pos); task.wait(); mio.CFrame = destino
 	end
 end
 
@@ -208,7 +212,7 @@ local function ToggleRagdoll(b)
 end
 
 local function ToggleVoid(b)
-	workspace.FallenPartsDestroyHeight = b and (0 / 0) or -500
+	pcall(function() workspace.FallenPartsDestroyHeight = b and (0 / 0) or -500 end)
 end
 
 local function PlayAnim(id, t, s)
@@ -232,20 +236,40 @@ local function StopAnim()
 	end)
 end
 
---======================== PADRE / GUARD ========================
-local padreGui
-pcall(function() padreGui = game:GetService("CoreGui") end)
-if not padreGui then padreGui = LP:WaitForChild("PlayerGui") end
-local anterior = padreGui:FindFirstChild(NOMBRE_GUI)
-if anterior then anterior:Destroy() end
+--======================== CONTENEDOR A PRUEBA DE FALLOS ========================
+local function contenedorSeguro()
+	local candidatos = {}
+	if gethui then table.insert(candidatos, gethui) end
+	table.insert(candidatos, function() return game:GetService("CoreGui") end)
+	table.insert(candidatos, function() return LP:WaitForChild("PlayerGui", 10) end)
 
-local gui = crear("ScreenGui", {
-	Name = NOMBRE_GUI,
-	ResetOnSpawn = false,
-	IgnoreGuiInset = true,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	DisplayOrder = 50,
-}, padreGui)
+	for _, obtener in ipairs(candidatos) do
+		local ok, padre = pcall(obtener)
+		if ok and typeof(padre) == "Instance" then
+			pcall(function()
+				local viejo = padre:FindFirstChild(NOMBRE_GUI)
+				if viejo then viejo:Destroy() end
+			end)
+			local g = Instance.new("ScreenGui")
+			g.Name = NOMBRE_GUI
+			g.ResetOnSpawn = false
+			g.IgnoreGuiInset = true
+			g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+			g.DisplayOrder = 50
+			local ok2 = pcall(function() g.Parent = padre end)
+			if ok2 and g.Parent then return g end
+			pcall(function() g:Destroy() end)
+		end
+	end
+end
+
+local gui = contenedorSeguro()
+if not gui then
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {Title = "Christian 67", Text = "No se pudo crear la interfaz", Duration = 6})
+	end)
+	return
+end
 
 --======================== VENTANA ========================
 local ANCHO, ALTO = 580, 420
@@ -260,7 +284,7 @@ local panel = crear("Frame", {
 	ClipsDescendants = true,
 }, gui)
 redondear(panel, 14)
-local marco = borde(panel, 1.5, TARJETA2)
+borde(panel, 1.5, TARJETA2)
 
 local header = crear("Frame", {
 	Size = UDim2.new(1, 0, 0, 64),
@@ -284,18 +308,15 @@ texto("CHRISTIAN 67", {
 	Size = UDim2.new(0, 220, 0, 20),
 	Font = Enum.Font.GothamBold,
 	TextSize = 17,
-	TextColor3 = TEXTO,
 }, header)
 
 texto("panel personal de Ema  ·  v" .. VERSION, {
 	Position = UDim2.new(0, 16, 0, 31),
 	Size = UDim2.new(0, 260, 0, 16),
-	Font = Enum.Font.Gotham,
 	TextSize = 12,
 	TextColor3 = TEXTO2,
 }, header)
 
--- buscador
 local buscar = crear("TextBox", {
 	Size = UDim2.new(0, 170, 0, 28),
 	Position = UDim2.new(1, -300, 0, 18),
@@ -311,12 +332,10 @@ local buscar = crear("TextBox", {
 redondear(buscar, 8)
 borde(buscar, 1)
 
--- acentos
-local puntoX = -110
 for i, c in ipairs(PRESETS) do
 	local p = crear("TextButton", {
 		Size = UDim2.new(0, 16, 0, 16),
-		Position = UDim2.new(1, puntoX + (i - 1) * 22, 0, 24),
+		Position = UDim2.new(1, -110 + (i - 1) * 22, 0, 24),
 		BackgroundColor3 = c,
 		Text = "",
 		BorderSizePixel = 0,
@@ -324,12 +343,11 @@ for i, c in ipairs(PRESETS) do
 	redondear(p, 8)
 	p.Activated:Connect(function()
 		ACENTO = c
-		for _, d in pairs(objetosAcento) do d[1][d[2]] = c end
-		for _, f in pairs(filasToggle) do if f.Activo then f.aplicar(true) end end
+		for _, d in pairs(objetosAcento) do pcall(function() d[1][d[2]] = c end) end
+		for _, f in pairs(filasToggle) do if f.Activo then pcall(function() f.aplicar(true) end) end end
 	end)
 end
 
--- minimizar / cerrar
 local function botonHeader(txt, x)
 	local b = crear("TextButton", {
 		Size = UDim2.new(0, 22, 0, 22),
@@ -355,7 +373,16 @@ local barraTabs = crear("Frame", {
 }, panel)
 
 local secciones = {}
-local tabs = {}
+local seccionActual = "Inicio"
+
+local function irA(clave)
+	seccionActual = clave
+	for k, s in pairs(secciones) do
+		s.frame.Visible = (k == clave)
+		animar(s.chip, 0.15, {BackgroundColor3 = (k == clave) and ACENTO or TARJETA})
+		s.chip.TextColor3 = (k == clave) and NOCHE or TEXTO2
+	end
+end
 
 local function nuevaSeccion(clave, etiqueta, x, descripcion)
 	local chip = crear("TextButton", {
@@ -370,7 +397,6 @@ local function nuevaSeccion(clave, etiqueta, x, descripcion)
 		AutoButtonColor = false,
 	}, barraTabs)
 	redondear(chip, 13)
-	table.insert(tabs, chip)
 
 	local cont = crear("ScrollingFrame", {
 		Size = UDim2.new(1, -24, 1, -156),
@@ -385,32 +411,24 @@ local function nuevaSeccion(clave, etiqueta, x, descripcion)
 
 	if descripcion then
 		texto(descripcion, {
-			Position = UDim2.new(0, 0, 0, 0),
 			Size = UDim2.new(1, 0, 0, 16),
-			Font = Enum.Font.Gotham,
 			TextSize = 11,
 			TextColor3 = TEXTO2,
 		}, cont)
 	end
 
 	secciones[clave] = {chip = chip, frame = cont}
-	chip.Activated:Connect(function()
-		for k, s in pairs(secciones) do
-			s.frame.Visible = (k == clave)
-			animar(s.chip, 0.15, {BackgroundColor3 = (k == clave) and ACENTO or TARJETA})
-			s.chip.TextColor3 = (k == clave) and NOCHE or TEXTO2
-		end
-	end)
+	chip.Activated:Connect(function() irA(clave) end)
 	return cont
 end
 
-local secInicio   = nuevaSeccion("Inicio", "Inicio", 0, nil)
-local secJuego    = nuevaSeccion("Juego", "Juego", 78, "funciones del mapa: cannons, minas, fling y teletransportes")
-local secPers     = nuevaSeccion("Personaje", "Pers.", 156, "movimiento, vuelo y checkpoints")
-local secTarget   = nuevaSeccion("Target", "Target", 234, "elige a alguien y hazle de todo")
-local secAnim     = nuevaSeccion("Animaciones", "Anim", 312, "paquetes de animación del catálogo")
-local secMisc     = nuevaSeccion("Misc", "Misc", 390, "utilidades, shaders y servidores")
-local secInfo     = nuevaSeccion("Info", "Info", 468, nil)
+local secInicio = nuevaSeccion("Inicio", "Inicio", 0, nil)
+local secJuego  = nuevaSeccion("Juego", "Juego", 78, "cannons, minas, fling y teletransportes")
+local secPers   = nuevaSeccion("Personaje", "Pers.", 156, "movimiento, vuelo y checkpoints")
+local secTarget = nuevaSeccion("Target", "Target", 234, "elige a alguien y hazle de todo")
+local secAnim   = nuevaSeccion("Animaciones", "Anim", 312, "paquetes de animación del catálogo")
+local secMisc   = nuevaSeccion("Misc", "Misc", 390, "utilidades, shaders y servidores")
+local secInfo   = nuevaSeccion("Info", "Info", 468, nil)
 
 --======================== HELPERS DE FILA ========================
 local COL1, COL2 = 0, 280
@@ -442,9 +460,7 @@ local function baseFila(nombre, pos, padre)
 	texto(nombre, {
 		Position = UDim2.new(0, 12, 0, 0),
 		Size = UDim2.new(1, -60, 1, 0),
-		Font = Enum.Font.Gotham,
 		TextSize = 13,
-		TextColor3 = TEXTO,
 		TextYAlignment = Enum.TextYAlignment.Center,
 	}, fila)
 
@@ -477,13 +493,18 @@ local function filaToggle(nombre, pos, padre, callback)
 	function fila.aplicar(estado)
 		fila.Activo = estado
 		animar(track, 0.16, {BackgroundColor3 = estado and ACENTO or TARJETA2})
-		animar(knob, 0.16, {Position = estado and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8), BackgroundColor3 = estado and NOCHE or TEXTO2})
-		animar(fila:FindFirstChildWhichIsA("TextLabel"), 0.16, {TextColor3 = estado and ACENTO or TEXTO})
+		animar(knob, 0.16, {
+			Position = estado and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8),
+			BackgroundColor3 = estado and NOCHE or TEXTO2,
+		})
+		local etiqueta = fila:FindFirstChildWhichIsA("TextLabel")
+		if etiqueta then animar(etiqueta, 0.16, {TextColor3 = estado and ACENTO or TEXTO}) end
 	end
 
 	fila.Activated:Connect(function()
 		fila.aplicar(not fila.Activo)
-		callback(fila.Activo)
+		local ok, err = pcall(callback, fila.Activo)
+		if not ok then warn("[Christian67] " .. tostring(err)) end
 	end)
 	table.insert(filasToggle, fila)
 	return fila
@@ -491,7 +512,7 @@ end
 
 local function filaAccion(nombre, pos, padre, callback)
 	local fila = baseFila(nombre, pos, padre)
-	local flecha = texto("›", {
+	texto("›", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.new(0, 14, 0, 20),
@@ -500,7 +521,10 @@ local function filaAccion(nombre, pos, padre, callback)
 		TextColor3 = TEXTO2,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	}, fila)
-	fila.Activated:Connect(callback)
+	fila.Activated:Connect(function()
+		local ok, err = pcall(callback)
+		if not ok then warn("[Christian67] " .. tostring(err)) end
+	end)
 	return fila
 end
 
@@ -521,7 +545,10 @@ local function chip(nombre, pos, padre, callback)
 	c.Nombre = nombre
 	c.MouseEnter:Connect(function() animar(c, 0.15, {BackgroundColor3 = TARJETA2}) end)
 	c.MouseLeave:Connect(function() animar(c, 0.15, {BackgroundColor3 = TARJETA}) end)
-	c.Activated:Connect(callback)
+	c.Activated:Connect(function()
+		local ok, err = pcall(callback)
+		if not ok then warn("[Christian67] " .. tostring(err)) end
+	end)
 	return c
 end
 
@@ -544,17 +571,16 @@ local function campo(placeholder, pos, padre, ancho)
 end
 
 --======================== INICIO ========================
-local saludo = texto("Hola, @" .. LP.Name, {
+texto("Hola, @" .. LP.Name, {
 	Position = UDim2.new(0, 2, 0, 2),
 	Size = UDim2.new(1, -4, 0, 30),
 	Font = Enum.Font.GothamBold,
 	TextSize = 22,
 }, secInicio)
 
-texto("Esto es tu panel. Nada de marcas de otros: pestañas arriba, interruptores a la derecha, buscador en la cabecera y un botón flotante para abrirlo cuando quieras.", {
+texto("Pestañas arriba, interruptores a la derecha, buscador en la cabecera y botón flotante para abrirlo cuando quieras.", {
 	Position = UDim2.new(0, 2, 0, 42),
-	Size = UDim2.new(1, -4, 0, 70),
-	Font = Enum.Font.Gotham,
+	Size = UDim2.new(1, -4, 0, 60),
 	TextSize = 13,
 	TextColor3 = TEXTO2,
 	TextWrapped = true,
@@ -563,7 +589,7 @@ texto("Esto es tu panel. Nada de marcas de otros: pestañas arriba, interruptore
 
 local estadoBar = crear("Frame", {
 	Size = UDim2.new(1, -4, 0, 40),
-	Position = UDim2.new(0, 2, 0, 124),
+	Position = UDim2.new(0, 2, 0, 112),
 	BackgroundColor3 = TARJETA,
 	BorderSizePixel = 0,
 }, secInicio)
@@ -573,7 +599,6 @@ borde(estadoBar, 1, TARJETA2)
 local lblPing = texto("ping: -- ms", {
 	Position = UDim2.new(0, 12, 0, 0),
 	Size = UDim2.new(1, -24, 1, 0),
-	Font = Enum.Font.Gotham,
 	TextSize = 12,
 	TextColor3 = TEXTO2,
 	TextYAlignment = Enum.TextYAlignment.Center,
@@ -589,27 +614,24 @@ task.spawn(function()
 end)
 
 texto("Atajos:  B  abre y cierra  ·  arrastra desde la cabecera para mover", {
-	Position = UDim2.new(0, 2, 0, 176),
+	Position = UDim2.new(0, 2, 0, 162),
 	Size = UDim2.new(1, -4, 0, 20),
-	Font = Enum.Font.Gotham,
 	TextSize = 12,
 	TextColor3 = TEXTO2,
 }, secInicio)
-secInicio.CanvasSize = UDim2.new(0, 0, 0, 210)
+secInicio.CanvasSize = UDim2.new(0, 0, 0, 200)
 
 --======================== JUEGO ========================
 local pJ = rejilla(secJuego, 470, 24)
 
 filaToggle("Anti ragdoll", pJ(1), secJuego, function(on)
-	local conn
 	if on then
 		ToggleRagdoll(true)
 		local r = GetRoot(LP)
 		if r then
-			conn = r.ChildAdded:Connect(function(f)
+			secJuego.RagdollConn = r.ChildAdded:Connect(function(f)
 				if f.Name == "PushForce" then f.MaxForce = Vector3.zero; f.Velocity = Vector3.zero end
 			end)
-			secJuego.RagdollConn = conn
 		end
 	else
 		ToggleRagdoll(false)
@@ -633,13 +655,11 @@ local filaAura = filaToggle("Push aura", pJ(2), secJuego, function(on)
 end)
 
 local filaMines = filaToggle("Spam mines", pJ(1), secJuego, function(on)
-	local conn
 	if on then
 		if LP.Character then
-			conn = LP.Character.Head.ChildAdded:Connect(function(f)
+			secJuego.MinesConn = LP.Character.Head.ChildAdded:Connect(function(f)
 				if f.Name == "BodyVelocity" then f.MaxForce = Vector3.zero; f.Velocity = Vector3.zero end
 			end)
-			secJuego.MinesConn = conn
 		end
 		task.spawn(function()
 			repeat
@@ -661,9 +681,7 @@ end)
 local filaPotionFling = filaToggle("Potion fling", pJ(2), secJuego, function(on)
 	if on then
 		if not CheckPotion() then
-			filaPotionFling.aplicar(false)
-			avisar("no tienes poción")
-			return
+			filaPotionFling.aplicar(false); avisar("no tienes poción"); return
 		end
 		if filaPotionDi.Activo then filaPotionDi.aplicar(false) end
 		PotionTool.Parent = LP.Character
@@ -693,9 +711,7 @@ end)
 local filaPotionDi = filaToggle("Potion dick", pJ(1), secJuego, function(on)
 	if on then
 		if not CheckPotion() then
-			filaPotionDi.aplicar(false)
-			avisar("no tienes poción")
-			return
+			filaPotionDi.aplicar(false); avisar("no tienes poción"); return
 		end
 		if filaPotionFling.Activo then filaPotionFling.aplicar(false) end
 		PotionTool.Parent = LP.Character
@@ -712,11 +728,15 @@ local filaPotionDi = filaToggle("Potion dick", pJ(1), secJuego, function(on)
 	end
 end)
 
+local filaVoid = filaToggle("Void protection", pJ(1), secJuego, function(on)
+	ToggleVoid(on)
+end)
+
 local filaTouchFling = filaToggle("Touch fling", pJ(2), secJuego, function(on)
 	if on then
-		local fix = GetRoot(LP)
-		if not fix then filaTouchFling.aplicar(false) return end
-		local p = fix.Position
+		local r = GetRoot(LP)
+		if not r then filaTouchFling.aplicar(false); return end
+		local p = r.Position
 		ToggleVoid(true)
 		task.spawn(function()
 			repeat
@@ -736,10 +756,6 @@ local filaTouchFling = filaToggle("Touch fling", pJ(2), secJuego, function(on)
 	end
 end)
 
-local filaVoid = filaToggle("Void protection", pJ(1), secJuego, function(on)
-	ToggleVoid(on)
-end)
-
 filaAccion("Modded push", pJ(2), secJuego, function()
 	local tool = Instance.new("Tool")
 	tool.Name = "ModdedPush"
@@ -747,6 +763,7 @@ filaAccion("Modded push", pJ(2), secJuego, function()
 	tool.TextureId = "rbxassetid://14478599909"
 	tool.ToolTip = "push de Christian"
 	tool.Activated:Connect(function()
+		if not mouse then return end
 		local hit = mouse.Target
 		if not hit or not hit.Parent then return end
 		local persona
@@ -830,10 +847,10 @@ local tps = {
 	{"Moving stairs", -210, 87, -224}, {"Spiral stairs", 151, 847, -306}, {"Skyscraper", 142, 1033, -192},
 	{"Pool", -133, 65, -321},
 }
-local col = 1
+local colTp = 1
 for _, tp in ipairs(tps) do
-	local pos = pTP(col)
-	col = (col == 1) and 2 or 1
+	local pos = pTP(colTp)
+	colTp = (colTp == 1) and 2 or 1
 	filaAccion("TP " .. tp[1], pos, secJuego, function()
 		TeleportTO(tp[2], tp[3], tp[4], "pos", "safe")
 	end)
@@ -843,29 +860,29 @@ secJuego.CanvasSize = UDim2.new(0, 0, 0, 700)
 --======================== PERSONAJE ========================
 local pP = rejilla(secPers, 300, 24)
 
-local filaWS = filaAccion("Aplicar walk speed", pP(1), secPers, function()
+filaAccion("Aplicar walk speed", pP(1), secPers, function()
 	local s = tonumber((secPers.WS.Text:gsub("%D", ""))) or 16
 	LP.Character.Humanoid.WalkSpeed = s
 	avisar("velocidad: " .. s)
 end)
 secPers.WS = campo("número", pP(2), secPers)
 
-local filaJP = filaAccion("Aplicar jump power", pP(1), secPers, function()
+filaAccion("Aplicar jump power", pP(1), secPers, function()
 	local j = tonumber((secPers.JP.Text:gsub("%D", ""))) or 50
 	LP.Character.Humanoid.JumpPower = j
 	avisar("salto: " .. j)
 end)
 secPers.JP = campo("número", pP(2), secPers)
 
-local filaFS = filaAccion("Aplicar fly speed", pP(1), secPers, function()
+filaAccion("Aplicar fly speed", pP(1), secPers, function()
 	FlySpeed = tonumber((secPers.FS.Text:gsub("%D", ""))) or 50
 	avisar("vuelo: " .. FlySpeed)
 end)
 secPers.FS = campo("número", pP(2), secPers)
 
 filaAccion("Guardar checkpoint", pP(1), secPers, function()
-	SavedCheckpoint = GetRoot(LP).Position
-	avisar("checkpoint guardado")
+	local r = GetRoot(LP)
+	if r then SavedCheckpoint = r.Position; avisar("checkpoint guardado") end
 end)
 
 filaAccion("Borrar checkpoint", pP(2), secPers, function()
@@ -874,14 +891,14 @@ filaAccion("Borrar checkpoint", pP(2), secPers, function()
 end)
 
 filaAccion("Respawn", pP(1), secPers, function()
-	local p = GetRoot(LP).Position
+	local r = GetRoot(LP)
+	local p = r and r.Position
 	LP.Character.Humanoid.Health = 0
 	LP.CharacterAdded:Wait()
 	task.wait(GetPing() + 0.1)
-	TeleportTO(p.X, p.Y, p.Z, "pos", "safe")
+	if p then TeleportTO(p.X, p.Y, p.Z, "pos", "safe") end
 end)
 
--- vuelo
 local volando = false
 local ctrl = {f = 0, b = 0, l = 0, r = 0}
 local lastctrl = {f = 0, b = 0, l = 0, r = 0}
@@ -925,9 +942,7 @@ local filaFly = filaToggle("Fly", pP(2), secPers, function(on)
 	if on then
 		local char = LP.Character
 		if not char or not char:FindFirstChild("UpperTorso") then
-			filaFly.aplicar(false)
-			avisar("tu personaje no tiene UpperTorso")
-			return
+			filaFly.aplicar(false); avisar("tu personaje no tiene UpperTorso"); return
 		end
 		volando = true
 		if UIS.TouchEnabled then pad.Visible = true end
@@ -998,7 +1013,6 @@ local targetNombre = campo("@target...", UDim2.new(0, 110, 0, 24), secTarget, 15
 local targetInfo = texto("UserID:\nDisplay:\nJoined:", {
 	Position = UDim2.new(0, 110, 0, 64),
 	Size = UDim2.new(0, 200, 0, 56),
-	Font = Enum.Font.Gotham,
 	TextSize = 11,
 	TextColor3 = TEXTO2,
 	TextYAlignment = Enum.TextYAlignment.Top,
@@ -1009,7 +1023,9 @@ local function actualizarTarget(p)
 		TargetedPlayer = p.Name
 		targetNombre.Text = p.Name
 		targetInfo.Text = "UserID: " .. p.UserId .. "\nDisplay: " .. p.DisplayName .. "\nJoined: " .. os.date("%d-%m-%Y", os.time() - p.AccountAge * 86400)
-		targetImg.Image = Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
+		pcall(function()
+			targetImg.Image = Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
+		end)
 	else
 		TargetedPlayer = nil
 		targetNombre.Text = "@target..."
@@ -1036,6 +1052,7 @@ btnElegir.Activated:Connect(function()
 	tool.RequiresHandle = false
 	tool.TextureId = "rbxassetid://2716591855"
 	tool.Activated:Connect(function()
+		if not mouse then return end
 		local hit = mouse.Target
 		if not hit or not hit.Parent then return end
 		local persona
@@ -1050,7 +1067,7 @@ targetNombre.FocusLost:Connect(function() actualizarTarget(GetPlayer(targetNombr
 local pT = rejilla(secTarget, 420, 180)
 
 local filaView = filaToggle("View", pT(1), secTarget, function(on)
-	if not TargetedPlayer then filaView.aplicar(false) return end
+	if not TargetedPlayer then filaView.aplicar(false); return end
 	if on then
 		task.spawn(function()
 			repeat
@@ -1063,9 +1080,10 @@ local filaView = filaToggle("View", pT(1), secTarget, function(on)
 end)
 
 local filaFling = filaToggle("Fling", pT(2), secTarget, function(on)
-	if not TargetedPlayer then filaFling.aplicar(false) return end
+	if not TargetedPlayer then filaFling.aplicar(false); return end
 	if on then
-		local vieja = GetRoot(LP).Position
+		local r = GetRoot(LP)
+		local vieja = r and r.Position
 		task.spawn(function()
 			repeat
 				pcall(function() PredictionTP(Players[TargetedPlayer], "safe") end)
@@ -1082,13 +1100,13 @@ local filaFling = filaToggle("Fling", pT(2), secTarget, function(on)
 				end)
 				RunService.Heartbeat:Wait()
 			until not filaFling.Activo
-			TeleportTO(vieja.X, vieja.Y, vieja.Z, "pos", "safe")
+			if vieja then TeleportTO(vieja.X, vieja.Y, vieja.Z, "pos", "safe") end
 		end)
 	end
 end)
 
 local filaFocus = filaToggle("Focus", pT(1), secTarget, function(on)
-	if not TargetedPlayer then filaFocus.aplicar(false) return end
+	if not TargetedPlayer then filaFocus.aplicar(false); return end
 	if on then
 		task.spawn(function()
 			repeat
@@ -1105,20 +1123,24 @@ end)
 local pegado = nil
 local function pegar(offset, animId)
 	if not TargetedPlayer then return end
-	if pegado then pegado:SetAttribute("Activo", false) end
+	if pegado then pcall(function() pegado:SetAttribute("Activo", false) end) end
 	if animId then PlayAnim(animId, 0, 0) end
+	local r = GetRoot(LP)
+	if not r then return end
 	local rv = Instance.new("BodyAngularVelocity")
 	rv.MaxTorque = Vector3.new(50000, 50000, 50000)
 	rv.Name = "Pegado"
 	rv:SetAttribute("Activo", true)
-	rv.Parent = GetRoot(LP)
+	rv.Parent = r
 	pegado = rv
 	task.spawn(function()
 		repeat
 			pcall(function()
-				local root = GetRoot(Players[TargetedPlayer])
-				GetRoot(LP).CFrame = root.CFrame * offset
-				GetRoot(LP).Velocity = Vector3.zero
+				local otro = GetRoot(Players[TargetedPlayer])
+				if otro then
+					GetRoot(LP).CFrame = otro.CFrame * offset
+					GetRoot(LP).Velocity = Vector3.zero
+				end
 			end)
 			task.wait()
 		until not rv:GetAttribute("Activo")
@@ -1128,7 +1150,7 @@ local function pegar(offset, animId)
 end
 
 local function soltar()
-	if pegado then pegado:SetAttribute("Activo", false) end
+	if pegado then pcall(function() pegado:SetAttribute("Activo", false) end) end
 end
 
 filaAccion("Bang", pT(2), secTarget, function() pegar(CFrame.new(0, 0, 1.1), 5918726674) end)
@@ -1147,7 +1169,9 @@ filaAccion("Soltar", pT(2), secTarget, soltar)
 
 filaAccion("Push", pT(1), secTarget, function()
 	if not TargetedPlayer then return end
-	local pos = GetRoot(LP).CFrame
+	local r = GetRoot(LP)
+	if not r then return end
+	local pos = r.CFrame
 	PredictionTP(Players[TargetedPlayer])
 	task.wait(GetPing() + 0.05)
 	Push(Players[TargetedPlayer])
@@ -1207,20 +1231,18 @@ for _, datos in ipairs(animaciones) do
 	if xChip > 360 then xChip = 0; yChip = yChip + 36 end
 	local ids = datos[2]
 	chip(datos[1], pos, secAnim, function()
-		pcall(function()
-			local a = LP.Character.Animate
-			a.Disabled = true
-			StopAnim()
-			a.idle.Animation1.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[1]
-			a.idle.Animation2.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[2]
-			a.walk.WalkAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[3]
-			a.run.RunAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[4]
-			a.jump.JumpAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[5]
-			a.climb.ClimbAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[6]
-			a.fall.FallAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[7]
-			LP.Character.Humanoid:ChangeState(3)
-			a.Disabled = false
-		end)
+		local a = LP.Character.Animate
+		a.Disabled = true
+		StopAnim()
+		a.idle.Animation1.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[1]
+		a.idle.Animation2.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[2]
+		a.walk.WalkAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[3]
+		a.run.RunAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[4]
+		a.jump.JumpAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[5]
+		a.climb.ClimbAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[6]
+		a.fall.FallAnim.AnimationId = "http://www.roblox.com/asset/?id=" .. ids[7]
+		LP.Character.Humanoid:ChangeState(3)
+		a.Disabled = false
 	end)
 end
 secAnim.CanvasSize = UDim2.new(0, 0, 0, yChip + 60)
@@ -1228,7 +1250,7 @@ secAnim.CanvasSize = UDim2.new(0, 0, 0, yChip + 60)
 --======================== MISC ========================
 local pM = rejilla(secMisc, 400, 24)
 
-local filaAntiFling = filaToggle("Anti fling", pM(1), secMisc, function(on)
+filaToggle("Anti fling", pM(1), secMisc, function(on)
 	if on then
 		_G.AntiFlingToggled = true
 		pcall(function()
@@ -1250,7 +1272,7 @@ local filaSpy = filaToggle("Anti chat spy", pM(2), secMisc, function(on)
 	end
 end)
 
-local filaAfk = filaToggle("Anti AFK", pM(1), secMisc, function(on)
+filaToggle("Anti AFK", pM(1), secMisc, function(on)
 	if on then
 		secMisc.AfkConn = LP.Idled:Connect(function()
 			local vu = game:GetService("VirtualUser")
@@ -1303,10 +1325,13 @@ filaAccion("Explode", pM(1), secMisc, function()
 	ToggleRagdoll(false)
 	task.wait()
 	LP.Character.Humanoid:ChangeState(0)
-	local bav = Instance.new("BodyAngularVelocity", GetRoot(LP))
-	bav.Name = "Spin"
-	bav.MaxTorque = Vector3.new(0, math.huge, 0)
-	bav.AngularVelocity = Vector3.new(0, 150, 0)
+	local r = GetRoot(LP)
+	if r then
+		local bav = Instance.new("BodyAngularVelocity", r)
+		bav.Name = "Spin"
+		bav.MaxTorque = Vector3.new(0, math.huge, 0)
+		bav.AngularVelocity = Vector3.new(0, 150, 0)
+	end
 	task.wait(3)
 	LP.Character.Humanoid:ChangeState(15)
 end)
@@ -1326,7 +1351,7 @@ filaAccion("Rejoin", pM(1), secMisc, function()
 end)
 
 filaAccion("Server hop", pM(2), secMisc, function()
-	if not httprequest then avisar("tu executor no soporta requests") return end
+	if not httprequest then avisar("tu executor no soporta requests"); return end
 	local ok, cuerpo = pcall(function()
 		local r = httprequest({Url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100", game.PlaceId)})
 		return HttpService:JSONDecode(r.Body)
@@ -1366,7 +1391,6 @@ texto("Christian 67", {
 texto("Hecho por Christian, para Ema.\nVersión " .. VERSION .. ".\n\nLógica base tomada de SystemBroken y reescrita: la estructura, los interruptores, el buscador y el acento de color son de este panel.", {
 	Position = UDim2.new(0, 2, 0, 56),
 	Size = UDim2.new(1, -4, 0, 140),
-	Font = Enum.Font.Gotham,
 	TextSize = 13,
 	TextColor3 = TEXTO2,
 	TextWrapped = true,
@@ -1375,8 +1399,6 @@ texto("Hecho por Christian, para Ema.\nVersión " .. VERSION .. ".\n\nLógica ba
 secInfo.CanvasSize = UDim2.new(0, 0, 0, 210)
 
 --======================== BUSCADOR ========================
-local funcionando = true
-
 local function recolectar()
 	local lista = {}
 	for _, sec in pairs(secciones) do
@@ -1393,9 +1415,7 @@ buscar:GetPropertyChangedSignal("Text"):Connect(function()
 	local q = buscar.Text:lower()
 	if q == "" then
 		for _, obj in pairs(todasLasFilas) do obj.Visible = true end
-		for k, s in pairs(secciones) do
-			s.frame.Visible = (s.chip.BackgroundColor3 == ACENTO)
-		end
+		irA(seccionActual)
 	else
 		for _, obj in pairs(todasLasFilas) do
 			obj.Visible = obj.Nombre:lower():find(q, 1, true) ~= nil
@@ -1416,10 +1436,10 @@ local botonFlotante = crear("TextButton", {
 	TextSize = 22,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
+	ZIndex = 10,
 }, gui)
 redondear(botonFlotante, 23)
 acento(botonFlotante, "BackgroundColor3")
-botonFlotante.ZIndex = 10
 
 local abierto = true
 local function mostrar(v)
@@ -1438,7 +1458,8 @@ mini.Activated:Connect(function()
 	mini.Text = minimizado and "+" or "–"
 	animar(panel, 0.25, {Size = UDim2.new(0, ANCHO, 0, minimizado and 64 or ALTO)})
 	barraTabs.Visible = not minimizado
-	for _, s in pairs(secciones) do s.frame.Visible = (not minimizado) and s.frame.Visible end
+	for _, s in pairs(secciones) do s.frame.Visible = false end
+	if not minimizado then irA(seccionActual) end
 end)
 
 UIS.InputBegan:Connect(function(i, gp)
@@ -1446,7 +1467,6 @@ UIS.InputBegan:Connect(function(i, gp)
 	if i.KeyCode == Enum.KeyCode.B then mostrar(not abierto) end
 end)
 
--- arrastre
 local arrastrando, inicio, posInicial
 header.InputBegan:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -1486,6 +1506,6 @@ LP.CharacterAdded:Connect(function(char)
 	end)
 end)
 
--- pestaña inicial
-secciones["Inicio"].chip.Activated:Fire()
-avisar("panel cargado · tecla B para abrir y cerrar", 6)
+-- arranque
+irA("Inicio")
+avisar("panel cargado · botón C o tecla B", 6)
