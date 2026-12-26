@@ -1,16 +1,15 @@
---[[ Build a Car to Go Far | Farm + Vuelo por studs (v2)
-     Usa velocidad real (BodyVelocity), no teleport. El contador no se atasca.
+--[[ BUILD A CAR TO GO FAR | by chrixsLx
+     Dive Speed = velocidad | Set Height = altura | Set Studs = distancia
+     Controller = arranca / para | Auto Drive = conduce solo
 ]]
 
 local Players = game:GetService("Players")
+local UIS     = game:GetService("UserInputService")
 local VIM     = game:GetService("VirtualInputManager")
 local LP      = Players.LocalPlayer
 
-local CFG = {
-    autoBuy = true, autoDrive = true, autoFlip = true,
-    lift = 60, speed = 420, step = 10, stepDelay = 0.02, tick = 0.4,
-}
-local flying, moving, bv = false, false, nil
+local CFG = { height = 86, speed = 335, studs = 100000, autoDrive = false }
+local bv, bg, active, traveling, baseY, done, target = nil, nil, false, false, 0, 0, 0
 local COOLDOWN = {}
 
 local function canClick(b, s)
@@ -33,7 +32,7 @@ local function getCar()
 end
 
 local function carRoot()
-    local car = getCar(); if not car then return nil end
+    local car = getCar(); if not car then return end
     local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
     local seat = h and h.SeatPart
     return seat or car.PrimaryPart or car:FindFirstChildWhichIsA("BasePart")
@@ -46,84 +45,69 @@ local function setAnchor(on)
     end
 end
 
-local function lift()
-    local car = getCar()
-    if not car or flying then return end
-    setAnchor(true); task.wait(0.1)
-    car:PivotTo(car:GetPivot() + Vector3.new(0, CFG.lift, 0))
-    flying = true
+local function killForces()
+    if bv then bv:Destroy(); bv = nil end
+    if bg then bg:Destroy(); bg = nil end
 end
 
-local function stopFly()
-    if bv then bv.Velocity = Vector3.zero; task.wait(0.2); bv:Destroy(); bv = nil end
-    moving = false
-end
-
-local function land()
-    stopFly(); setAnchor(false); flying = false
-end
-
--- vuelo por velocidad real: el odometro cuenta cada frame, no se corta
-local function flyTo(target)
-    if moving then return end
+local function startFlight()
     local car = getCar(); if not car then return end
-    if not flying then lift(); task.wait(0.15) end
     local root = carRoot(); if not root then return end
-
-    setAnchor(false)
+    setAnchor(false); task.wait(0.05)
     bv = Instance.new("BodyVelocity")
-    bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-    bv.Velocity = Vector3.zero
-    bv.Parent = root
-
-    moving = true
-    local done, dt = 0, 0.05
-    while done < target do
-        car = getCar(); if not car or not bv then break end
-        local d = car:GetPivot().LookVector
-        bv.Velocity = Vector3.new(d.X, 0, d.Z).Unit * CFG.speed
-        done = done + CFG.speed * dt
-        task.wait(dt)
-    end
-    if bv then
-        bv.Velocity = Vector3.zero
-        task.wait(0.3)
-        setAnchor(true)          -- se queda flotando quieto, no se estrella
-        bv:Destroy(); bv = nil
-    end
-    moving = false
+    bv.MaxForce = Vector3.new(1e6, 1e6, 1e6); bv.Velocity = Vector3.zero; bv.Parent = root
+    bg = Instance.new("BodyGyro")
+    bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6); bg.P = 4000; bg.D = 600
+    bg.CFrame = car:GetPivot(); bg.Parent = root
 end
 
--- modo lento de respaldo (por si el BodyVelocity se descoloca)
-local function stepTo(target)
-    if moving then return end
-    local car = getCar(); if not car then return end
-    if not flying then lift(); task.wait(0.15) end
-    moving = true
-    local done = 0
-    while done < target do
-        car = getCar(); if not car then break end
-        local s = math.min(CFG.step, target - done)
-        local p = car:GetPivot()
-        car:PivotTo(p + p.LookVector * s)
-        done = done + s
-        task.wait(CFG.stepDelay)
+local function toggleController(on)
+    if on then
+        local car = getCar(); if not car then return end
+        baseY = car:GetPivot().Position.Y
+        done = 0; target = math.clamp(tonumber(CFG.studs) or 0, 0, 400000)
+        setAnchor(true); task.wait(0.05)
+        startFlight()
+        traveling = target > 0
+        active = true
+    else
+        traveling = false; active = false
+        killForces(); setAnchor(false)
     end
-    moving = false
 end
 
+-- bucle de vuelo: velocidad real, el contador no se corta
+task.spawn(function()
+    while task.wait(0.05) do
+        if active and bv then
+            local car = getCar(); local root = carRoot()
+            if car and root then
+                local wantY = baseY + CFG.height
+                local vy = math.clamp((wantY - root.Position.Y) * 4, -90, 90)
+                local hx, hz = 0, 0
+                if traveling then
+                    local d = car:GetPivot().LookVector
+                    hx, hz = d.X, d.Z
+                    local m = math.sqrt(hx * hx + hz * hz)
+                    if m > 0 then hx, hz = hx / m * CFG.speed, hz / m * CFG.speed end
+                    done = done + CFG.speed * 0.05
+                    if done >= target then traveling = false end
+                end
+                bv.Velocity = Vector3.new(hx, vy, hz)
+            end
+        end
+    end
+end)
+
+-- Auto Drive
 local function doBuy()
     local c = LP.Character
-    local hrp = c and c:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
+    local hrp = c and c:FindFirstChild("HumanoidRootPart"); if not hrp then return end
     for _, d in ipairs(workspace:GetDescendants()) do
         local part = d.Parent
-        if part and part:IsA("BasePart") and (part.Position - hrp.Position).Magnitude < 30 then
-            if d:IsA("ProximityPrompt") and d.Enabled then
-                pcall(fireproximityprompt, d)
-            elseif d:IsA("ClickDetector") then
-                pcall(fireclickdetector, d)
-            end
+        if part and part:IsA("BasePart") and (part.Position - hrp.Position).Magnitude < 28 then
+            if d:IsA("ProximityPrompt") and d.Enabled then pcall(fireproximityprompt, d)
+            elseif d:IsA("ClickDetector") then pcall(fireclickdetector, d) end
         end
     end
 end
@@ -134,107 +118,198 @@ local function clickPatterns(words, cd)
         if d:IsA("TextButton") and d.Visible then
             local t = string.lower(d.Text or "")
             for _, w in ipairs(words) do
-                if string.find(t, w, 1, true) and canClick(d, cd) then
-                    pcall(clickGui, d); break
-                end
+                if string.find(t, w, 1, true) and canClick(d, cd) then pcall(clickGui, d); break end
             end
         end
     end
 end
 
-local function holdThrottle()
-    local c = LP.Character
-    local h = c and c:FindFirstChildOfClass("Humanoid")
-    if h and h.Sit and not flying then
-        VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game)
+task.spawn(function()
+    while task.wait(0.4) do
+        if CFG.autoDrive and not active then
+            pcall(doBuy)
+            pcall(clickPatterns, { "drive", "launch", "start", "race", "go" }, 2.5)
+            local c = LP.Character
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            if h and h.Sit then VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end
+            pcall(clickPatterns, { "flip", "recover", "reset" }, 3)
+        end
     end
-end
+end)
 
--- UI
-local function toggle(parent, y, label, key)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -20, 0, 26); b.Position = UDim2.fromOffset(10, y)
-    b.BackgroundColor3 = CFG[key] and Color3.fromRGB(40, 140, 90) or Color3.fromRGB(48, 48, 54)
-    b.TextColor3 = Color3.new(1, 1, 1); b.Font = Enum.Font.Gotham; b.TextSize = 13
-    b.Text = label .. ": " .. (CFG[key] and "ON" or "OFF"); b.Parent = parent
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    b.MouseButton1Click:Connect(function()
-        CFG[key] = not CFG[key]
-        b.Text = label .. ": " .. (CFG[key] and "ON" or "OFF")
-        b.BackgroundColor3 = CFG[key] and Color3.fromRGB(40, 140, 90) or Color3.fromRGB(48, 48, 54)
-    end)
-end
-
-local function action(parent, y, text, col, fn)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -20, 0, 26); b.Position = UDim2.fromOffset(10, y)
-    b.BackgroundColor3 = col; b.TextColor3 = Color3.new(1, 1, 1)
-    b.Font = Enum.Font.GothamBold; b.TextSize = 13; b.Text = text; b.Parent = parent
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    b.MouseButton1Click:Connect(function() pcall(fn) end)
-end
-
+-- ===== UI =====
 local parent = (gethui and gethui()) or LP:WaitForChild("PlayerGui")
 local sg = Instance.new("ScreenGui")
-sg.Name = "VeniceFly"; sg.ResetOnSpawn = false; sg.Parent = parent
+sg.Name = "chrixsLx"; sg.ResetOnSpawn = false; sg.Parent = parent
 
-local f = Instance.new("Frame")
-f.Size = UDim2.fromOffset(220, 372); f.Position = UDim2.new(0, 15, 0.15, 0)
-f.BackgroundColor3 = Color3.fromRGB(22, 22, 26); f.BorderSizePixel = 0
-f.Active = true; f.Draggable = true; f.Parent = sg
-Instance.new("UICorner", f).CornerRadius = UDim.new(0, 10)
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(340, 430); frame.Position = UDim2.new(0, 20, 0.1, 0)
+frame.BackgroundColor3 = Color3.fromRGB(12, 12, 12); frame.BorderSizePixel = 0
+frame.Active = true; frame.Parent = sg
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
 
-local t = Instance.new("TextLabel")
-t.Size = UDim2.new(1, -10, 0, 26); t.Position = UDim2.fromOffset(5, 4)
-t.BackgroundTransparency = 1; t.Font = Enum.Font.GothamBold
-t.TextSize = 13; t.TextColor3 = Color3.fromRGB(120, 220, 160)
-t.Text = "FARM + VUELO v2"; t.Parent = f
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 34); header.BackgroundColor3 = Color3.fromRGB(6, 6, 6)
+header.BorderSizePixel = 0; header.Active = true; header.Parent = frame
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 6)
 
-toggle(f, 32, "Auto Comprar",  "autoBuy")
-toggle(f, 60, "Auto Conducir", "autoDrive")
-toggle(f, 88, "Auto Voltear",  "autoFlip")
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -46, 1, 0); title.Position = UDim2.fromOffset(12, 0)
+title.BackgroundTransparency = 1; title.Font = Enum.Font.GothamBold
+title.TextSize = 15; title.TextColor3 = Color3.new(1, 1, 1)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Text = "BUILD A CAR TO GO FAR"; title.Parent = header
 
-local box = Instance.new("TextBox")
-box.Size = UDim2.new(1, -20, 0, 26); box.Position = UDim2.fromOffset(10, 122)
-box.BackgroundColor3 = Color3.fromRGB(38, 38, 44); box.TextColor3 = Color3.new(1, 1, 1)
-box.Font = Enum.Font.Gotham; box.TextSize = 13
-box.PlaceholderText = "Studs (ej: 20000)"; box.Text = "20000"
-box.ClearTextOnFocus = false; box.Parent = f
-Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+local arrow = Instance.new("TextButton")
+arrow.Size = UDim2.fromOffset(30, 34); arrow.Position = UDim2.new(1, -34, 0, 0)
+arrow.BackgroundTransparency = 1; arrow.Font = Enum.Font.GothamBold
+arrow.TextSize = 18; arrow.TextColor3 = Color3.new(1, 1, 1); arrow.Text = "▾"; arrow.Parent = header
 
-local sbox = Instance.new("TextBox")
-sbox.Size = UDim2.new(1, -20, 0, 24); sbox.Position = UDim2.fromOffset(10, 152)
-sbox.BackgroundColor3 = Color3.fromRGB(38, 38, 44); sbox.TextColor3 = Color3.new(1, 1, 1)
-sbox.Font = Enum.Font.Gotham; sbox.TextSize = 12
-sbox.PlaceholderText = "Velocidad studs/s"; sbox.Text = tostring(CFG.speed)
-sbox.ClearTextOnFocus = false; sbox.Parent = f
-Instance.new("UICorner", sbox).CornerRadius = UDim.new(0, 6)
+local body = Instance.new("Frame")
+body.Size = UDim2.new(1, 0, 1, -34); body.Position = UDim2.fromOffset(0, 34)
+body.BackgroundTransparency = 1; body.Parent = frame
 
-action(f, 182, "FLOTAR", Color3.fromRGB(50, 90, 160), lift)
-action(f, 212, "AVANZAR X STUDS", Color3.fromRGB(40, 140, 90), function()
-    local n = tonumber(box.Text); local s = tonumber(sbox.Text)
-    if s and s > 50 then CFG.speed = math.min(s, 1500) end
-    if n and n > 0 then flyTo(math.min(n, 300000)) end
+arrow.MouseButton1Click:Connect(function()
+    body.Visible = not body.Visible
+    arrow.Text = body.Visible and "▾" or "▴"
+    frame.Size = body.Visible and UDim2.fromOffset(340, 430) or UDim2.fromOffset(340, 34)
 end)
-action(f, 242, "MODO LENTO (respaldo)", Color3.fromRGB(90, 70, 150), function()
-    local n = tonumber(box.Text); if n and n > 0 then stepTo(math.min(n, 200000)) end
+
+-- arrastrar
+local dragging, startPos, startMouse = false, nil, nil
+header.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; startPos = frame.Position; startMouse = i.Position
+    end
 end)
-action(f, 272, "ATERRIZAR", Color3.fromRGB(150, 110, 40), land)
+UIS.InputChanged:Connect(function(i)
+    if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+        local d = i.Position - startMouse
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UIS.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
 
-local lbl = Instance.new("TextLabel")
-lbl.Size = UDim2.new(1, -20, 0, 84); lbl.Position = UDim2.fromOffset(10, 300)
-lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.Gotham
-lbl.TextSize = 11; lbl.TextWrapped = true
-lbl.TextColor3 = Color3.fromRGB(150, 150, 160)
-lbl.Text = "Velocidad 300-500 = el contador sigue bien. Si se atasca, baja la velocidad. Al terminar queda flotando quieto: pulsa ATERRIZAR para bajar."
-lbl.Parent = f
+local function makeSlider(y, labelText, min, max, def, cfgKey)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.fromOffset(210, 22); lbl.Position = UDim2.fromOffset(12, y)
+    lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 16; lbl.TextColor3 = Color3.new(1, 1, 1)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = labelText; lbl.Parent = body
 
-task.spawn(function()
-    while task.wait(CFG.tick) do
-        if CFG.autoBuy and not moving then pcall(doBuy) end
-        if CFG.autoDrive and not flying and not moving then
-            pcall(clickPatterns, { "drive", "launch", "start", "race", "go" }, 2.5)
-            pcall(holdThrottle)
+    local val = Instance.new("TextBox")
+    val.Size = UDim2.fromOffset(70, 22); val.Position = UDim2.fromOffset(340 - 82, y)
+    val.BackgroundColor3 = Color3.fromRGB(45, 45, 45); val.BorderSizePixel = 0
+    val.Font = Enum.Font.GothamBold; val.TextSize = 14; val.TextColor3 = Color3.new(1, 1, 1)
+    val.Text = tostring(def); val.ClearTextOnFocus = false; val.Parent = body
+    Instance.new("UICorner", val).CornerRadius = UDim.new(0, 4)
+
+    local track = Instance.new("Frame")
+    track.Size = UDim2.new(1, -24, 0, 4); track.Position = UDim2.fromOffset(12, y + 30)
+    track.BackgroundColor3 = Color3.fromRGB(62, 62, 62); track.BorderSizePixel = 0; track.Parent = body
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.fromScale((def - min) / (max - min), 1)
+    fill.BackgroundColor3 = Color3.fromRGB(235, 235, 235); fill.BorderSizePixel = 0; fill.Parent = track
+    local thumb = Instance.new("Frame")
+    thumb.Size = UDim2.fromOffset(13, 13); thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+    thumb.Position = UDim2.new(fill.Size.X.Scale, 0, 0.5, 0)
+    thumb.BackgroundColor3 = Color3.new(1, 1, 1); thumb.Parent = track
+    Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
+
+    local function set(v)
+        v = math.clamp(math.floor(v), min, max)
+        val.Text = tostring(v)
+        CFG[cfgKey] = v
+        local a = (v - min) / (max - min)
+        fill.Size = UDim2.fromScale(a, 1)
+        thumb.Position = UDim2.new(a, 0, 0.5, 0)
+    end
+    local function fromX(x)
+        set(min + (x - track.AbsolutePosition.X) / track.AbsoluteSize.X * (max - min))
+    end
+
+    local hold = false
+    track.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            hold = true; fromX(i.Position.X)
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if hold and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            fromX(i.Position.X)
+        end
+    end)
+    UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then hold = false end
+    end)
+    val.FocusLost:Connect(function() set(tonumber(val.Text) or def) end)
+    CFG[cfgKey] = def
+end
+
+makeSlider(6,  "Dive Speed", 50, 1500, 335, "speed")
+makeSlider(64, "Set Height", 10, 500,  86,  "height")
+
+local studsBox = Instance.new("Frame")
+studsBox.Size = UDim2.new(1, -24, 0, 52); studsBox.Position = UDim2.fromOffset(12, 122)
+studsBox.BackgroundColor3 = Color3.fromRGB(20, 20, 20); studsBox.BorderSizePixel = 0; studsBox.Parent = body
+Instance.new("UICorner", studsBox).CornerRadius = UDim.new(0, 4)
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(120, 120, 120); stroke.Thickness = 1; stroke.Parent = studsBox
+
+local studsLbl = Instance.new("TextLabel")
+studsLbl.Size = UDim2.new(1, -16, 0, 16); studsLbl.Position = UDim2.fromOffset(8, 5)
+studsLbl.BackgroundTransparency = 1; studsLbl.Font = Enum.Font.GothamBold
+studsLbl.TextSize = 11; studsLbl.TextColor3 = Color3.fromRGB(150, 150, 150)
+studsLbl.TextXAlignment = Enum.TextXAlignment.Left; studsLbl.Text = "Set Studs"; studsLbl.Parent = studsBox
+
+local studsInput = Instance.new("TextBox")
+studsInput.Size = UDim2.new(1, -16, 0, 26); studsInput.Position = UDim2.fromOffset(8, 21)
+studsInput.BackgroundTransparency = 1; studsInput.Font = Enum.Font.GothamBold
+studsInput.TextSize = 22; studsInput.TextColor3 = Color3.new(1, 1, 1)
+studsInput.TextXAlignment = Enum.TextXAlignment.Left
+studsInput.Text = "100000"; studsInput.ClearTextOnFocus = false; studsInput.Parent = studsBox
+studsInput.FocusLost:Connect(function()
+    CFG.studs = math.clamp(tonumber(studsInput.Text) or 100000, 0, 400000)
+    studsInput.Text = tostring(CFG.studs)
+end)
+CFG.studs = 100000
+
+local function bigButton(y, text, fn)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -24, 0, 34); b.Position = UDim2.fromOffset(12, y)
+    b.BackgroundColor3 = Color3.fromRGB(42, 42, 42); b.BorderSizePixel = 0
+    b.Font = Enum.Font.GothamBold; b.TextSize = 16; b.TextColor3 = Color3.new(1, 1, 1)
+    b.Text = text; b.Parent = body
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    b.MouseButton1Click:Connect(function() pcall(fn, b) end)
+    return b
+end
+
+local ctrlBtn = bigButton(182, "Controller", function(b)
+    if active then
+        toggleController(false)
+        b.BackgroundColor3 = Color3.fromRGB(42, 42, 42)
+    else
+        toggleController(true)
+        b.BackgroundColor3 = Color3.fromRGB(40, 140, 90)
+    end
+end)
+
+local driveBtn = bigButton(220, "Auto Drive", function(b)
+    CFG.autoDrive = not CFG.autoDrive
+    b.BackgroundColor3 = CFG.autoDrive and Color3.fromRGB(40, 140, 90) or Color3.fromRGB(42, 42, 42)
+end)
+
+local footer = Instance.new("TextLabel")
+footer.Size = UDim2.new(1, -24, 0, 30); footer.Position = UDim2.fromOffset(12, 264)
+footer.BackgroundTransparency = 1; footer.Font = Enum.Font.GothamBold
+footer.TextSize = 15; footer.TextColor3 = Color3.new(1, 1, 1)
+footer.TextXAlignment = Enum.TextXAlignment.Left
+footer.Text = "YouTube: chrixsLx"; footer.Parent = body
         end
         if CFG.autoFlip and not moving then
             pcall(clickPatterns, { "flip", "recover", "reset" }, 3)
